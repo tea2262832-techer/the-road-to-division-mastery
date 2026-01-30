@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>割り算の筆算マスターになろう！</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap');
+        
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 筆算コンテナ */
+        #hissan-wrapper {
+            position: relative;
+            background-color: white;
+            border: 2px solid #94a3b8; 
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            margin: auto;
+            transform-origin: top center;
+            transition: transform 0.3s ease;
+        }
+
+        /* 筆算グリッド */
+        .hissan-grid {
+            display: grid;
+            grid-auto-rows: 40px; 
+            font-family: 'Noto Sans JP', sans-serif;
+            font-weight: 500;
+            font-size: 1.6rem;
+            width: 100%;
+            height: 100%;
+            position: relative;
+            z-index: 1;
+        }
+
+        .cell {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+            height: 100%;
+            position: relative;
+            z-index: 1;
+            box-sizing: border-box;
+            border-right: 1px dashed #e2e8f0;
+            border-bottom: 1px dashed #e2e8f0;
+            color: #334155;
+            cursor: default;
+            transition: all 0.2s;
+        }
+
+        /* 斜線（不要な0用） */
+        .strike-zero::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 80%;
+            height: 2px;
+            background-color: #94a3b8;
+            transform: translate(-50%, -50%) rotate(-45deg);
+            z-index: 3;
+        }
+
+        /* 小数点表示用のスタイル */
+        .dot {
+            position: absolute;
+            right: -4px; bottom: 0px;
+            font-size: 1.2rem; font-weight: bold; color: #334155;
+            z-index: 5;
+            line-height: 1;
+        }
+        .dot-old {
+            position: absolute;
+            right: -4px; bottom: 0px;
+            font-size: 1.0rem; color: #cbd5e1;
+            z-index: 4;
+            text-decoration: line-through;
+            line-height: 1;
+        }
+        .dot-new {
+            position: absolute;
+            right: -4px; bottom: 0px;
+            font-size: 1.4rem; font-weight: bold; color: #ef4444;
+            z-index: 6;
+            line-height: 1;
+        }
+        .dot-quotient {
+            position: absolute;
+            right: -4px; bottom: 0px;
+            font-size: 1.4rem; font-weight: bold; color: #334155;
+            z-index: 5;
+            line-height: 1;
+        }
+        
+        /* 入力ボックス */
+        .cell-input {
+            width: 90%; height: 90%;
+            text-align: center; font-family: inherit; font-size: inherit;
+            border: 2px solid #3b82f6; border-radius: 4px;
+            outline: none; background-color: #fffbeb;
+            color: #000; font-weight: bold;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .cell-input:focus {
+            border-color: #f59e0b; background-color: #fff;
+            transform: scale(1.1); z-index: 20;
+        }
+        .cell-input.error {
+            border-color: #ef4444; background-color: #fef2f2;
+            animation: shake 0.3s;
+        }
+        
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-2px); }
+            75% { transform: translateX(2px); }
+        }
+
+        .hissan-grid > .cell:nth-last-child(-n + var(--cols-count)) { border-bottom: none; }
+        .cell[data-last-col="true"] { border-right: none; }
+
+        .bar-bottom::after {
+            content: ""; position: absolute; bottom: -1px; left: 0; width: 100%; height: 2px; background-color: #0f172a; z-index: 10;
+        }
+        .bar-top::before {
+            content: ""; position: absolute; top: -1px; left: 0; width: 100%; height: 2px; background-color: #0f172a; z-index: 10;
+        }
+
+        .drawing-layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; overflow: visible;
+        }
+
+        /* ハイライト */
+        .highlight-blue { background-color: #dbeafe; color: #1e40af; font-weight: bold; border: 2px solid #2563eb !important; z-index: 10; } 
+        .highlight-red { background-color: #fee2e2; color: #991b1b; font-weight: bold; border: 2px solid #dc2626 !important; z-index: 10; }   
+        .highlight-yellow { background-color: #fef9c3; font-weight: bold; border: 2px solid #d97706 !important; z-index: 10; }
+        
+        .no-border-left { border-left: none !important; }
+        .no-border-right { border-right: none !important; }
+        .highlight-secondary { background-color: rgba(241, 245, 249, 0.8); }
+
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 shadow-sm z-20 shrink-0 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+            <h1 class="text-xl font-bold text-slate-800 flex items-center gap-2">
+                <span class="bg-yellow-400 text-slate-800 p-1 rounded-md shadow-sm border border-yellow-500">÷</span> 
+                <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-cyan-500">割り算の筆算マスターになろう！</span>
+            </h1>
+            
+            <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200">
+                    <input type="number" step="any" id="dividend" placeholder="わられる数" class="w-24 p-1 border border-slate-300 rounded text-center text-lg font-mono outline-none focus:ring-2 focus:ring-blue-500" value="450">
+                    <span class="text-slate-400 font-bold px-1">÷</span>
+                    <input type="number" step="any" id="divisor" placeholder="わる数" class="w-20 p-1 border border-slate-300 rounded text-center text-lg font-mono outline-none focus:ring-2 focus:ring-blue-500" value="9">
+                </div>
+                <button onclick="initCalculation()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg font-bold transition-all shadow-sm text-sm whitespace-nowrap">
+                    計算スタート
+                </button>
+            </div>
+        </div>
+        
+        <!-- 計算モード選択 -->
+        <div class="flex flex-wrap items-center justify-center gap-4 text-sm bg-slate-50 p-1 rounded border border-slate-200">
+            <label class="flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="calcMode" value="int_remainder" class="text-blue-600" onchange="toggleRoundInput()" checked>
+                <span>あまりをだす(整数)</span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="calcMode" value="until_zero" class="text-blue-600" onchange="toggleRoundInput()">
+                <span>割り切れるまで</span>
+            </label>
+            <label class="flex items-center gap-1 cursor-pointer">
+                <input type="radio" name="calcMode" value="round_off" class="text-blue-600" onchange="toggleRoundInput()">
+                <span>四捨五入</span>
+            </label>
+            
+            <div id="roundInputArea" class="flex items-center gap-1 opacity-50 pointer-events-none transition-opacity">
+                <span>小数第</span>
+                <input type="number" id="roundDigit" value="1" min="0" max="10" class="w-10 p-1 border rounded text-center">
+                <span>位まで</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex flex-1 overflow-hidden">
+        
+        <div class="flex-1 bg-slate-100 overflow-hidden relative flex flex-col items-center justify-start pt-8 pb-8" id="left-panel">
+            <div id="welcome-msg" class="absolute top-1/3 text-center text-slate-400 transition-opacity duration-300">
+                <p class="text-4xl mb-2">✏️</p>
+                <p>数字を入れてモードを選び<br>「計算スタート」を押してね</p>
+            </div>
+            <div id="hissan-wrapper" class="hidden transition-all duration-300">
+                 <svg id="hissan-svg" class="drawing-layer"></svg>
+                 <div id="hissan-container" class="hissan-grid"></div>
+            </div>
+        </div>
+
+        <div class="w-80 bg-white border-l border-slate-200 flex flex-col shrink-0 z-10 shadow-xl">
+            <div class="p-5 flex-1 overflow-y-auto">
+                <div class="sticky top-0 bg-white pb-4 z-10">
+                    <h3 class="font-bold text-slate-700 mb-2 flex items-center text-sm uppercase tracking-wider">
+                        <span class="w-2 h-6 bg-blue-500 rounded-sm mr-2"></span>
+                        先生のアドバイス
+                    </h3>
+                </div>
+                <div id="instruction-card" class="bg-blue-50 border border-blue-100 p-5 rounded-xl mb-6 min-h-[120px] flex flex-col justify-center transition-all">
+                    <p class="text-slate-500 text-center text-sm">計算をはじめると、ここにヒントがでるよ！</p>
+                </div>
+                <div id="feedback-msg" class="hidden mb-4 p-3 bg-red-100 text-red-700 rounded-lg text-sm font-bold text-center"></div>
+
+                <div class="grid grid-cols-2 gap-3 mb-8">
+                    <button onclick="moveStep(-1)" id="prevBtn" class="bg-white border-2 border-slate-200 hover:bg-slate-50 text-slate-600 py-3 rounded-xl font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                        <span>←</span> 戻る
+                    </button>
+                    <!-- 「次へ」ボタン -->
+                    <button onclick="tryNextStep()" id="nextBtn" class="bg-slate-100 hover:bg-slate-200 text-slate-500 border-2 border-slate-200 py-3 rounded-xl font-bold transition-all disabled:opacity-30 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-sm">
+                        次へ →
+                    </button>
+                </div>
+            </div>
+            <div class="p-4 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 text-center">
+                Step <span id="step-counter" class="font-mono font-bold text-lg text-slate-700 mx-1">0</span> / <span id="step-total">0</span>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentStep = 0;
+        let steps = [];
+        let initialDivisorStr = ""; 
+        let initialDividendStr = "";
+        let globalShift = 0;
+
+        const CELL_SIZE = 40; 
+        const SPACER_SIZE = 12; 
+
+        function toggleRoundInput() {
+            const mode = document.querySelector('input[name="calcMode"]:checked').value;
+            const area = document.getElementById('roundInputArea');
+            if (mode === 'round_off') {
+                area.classList.remove('opacity-50', 'pointer-events-none');
+            } else {
+                area.classList.add('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        function initCalculation() {
+            const dividendStr = document.getElementById('dividend').value.trim();
+            const divisorStr = document.getElementById('divisor').value.trim();
+            const mode = document.querySelector('input[name="calcMode"]:checked').value;
+            const roundDigit = parseInt(document.getElementById('roundDigit').value) || 1;
+
+            if (!dividendStr || !divisorStr || parseFloat(divisorStr) === 0) return;
+
+            document.getElementById('welcome-msg').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('hissan-wrapper').classList.remove('hidden');
+            
+            generateLogic(dividendStr, divisorStr, mode, roundDigit);
+            currentStep = 0;
+            render();
+            document.getElementById('feedback-msg').classList.add('hidden');
+        }
+
+        function generateLogic(dividendInput, divisorInput, mode, roundDigit) {
+            steps = [];
+            initialDivisorStr = divisorInput;
+            initialDividendStr = dividendInput;
+
+            let divisorArr = divisorInput.replace('.', '').split('');
+            let dividendArr = dividendInput.replace('.', '').split(''); 
+            
+            const getDecPlaces = (s) => { const p = s.split('.'); return p.length>1 ? p[1].length : 0; };
+            const divisorDec = getDecPlaces(divisorInput);
+            globalShift = divisorDec;
+            
+            const startColIdx = divisorArr.length + 1;
+            
+            let divisorDotCol = divisorInput.indexOf('.');
+            if (divisorDotCol === -1) divisorDotCol = divisorArr.length;
+            
+            let dividendDotCol = dividendInput.indexOf('.');
+            if (dividendDotCol === -1) dividendDotCol = dividendArr.length;
+            
+            let currentDivisorDotCol = divisorDotCol - 1; 
+            let currentDividendDotCol = startColIdx + dividendDotCol - 1;
+
+            steps.push({
+                type: 'init',
+                msg: `筆算をはじめます。<br><strong>${dividendInput}</strong> ÷ <strong>${divisorInput}</strong>`,
+                highlights: [],
+                gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol }
+            });
+
+            // --- 小数点移動フェーズ ---
+            if (divisorDec > 0) {
+                for (let k = 0; k < divisorDec; k++) {
+                    const divArrLen = dividendArr.length;
+                    const dividendEndCol = startColIdx + divArrLen - 1;
+                    
+                    if (currentDividendDotCol >= dividendEndCol) {
+                        dividendArr.push('0');
+                        steps.push({
+                            type: 'add_zero_for_shift',
+                            msg: `小数点を動かすための数字が足りません。<br><strong>0</strong> を書き足そう。`,
+                            highlights: [{r:1, c: startColIdx + dividendArr.length - 1, mode: 'yellow'}],
+                            input: true,
+                            correctVal: '0',
+                            gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol }
+                        });
+                    }
+
+                    const prevDivisorDotCol = currentDivisorDotCol;
+                    const prevDividendDotCol = currentDividendDotCol;
+                    currentDivisorDotCol++;
+                    currentDividendDotCol++;
+                    
+                    steps.push({
+                        type: 'step_move_decimal',
+                        msg: `小数点を右に1つずらします。<br>（割る数と割られる数、両方ずらそう）`,
+                        highlights: [],
+                        arrow: {
+                            from1: prevDivisorDotCol, to1: currentDivisorDotCol,
+                            from2: prevDividendDotCol, to2: currentDividendDotCol
+                        },
+                        gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol }
+                    });
+                }
+            }
+
+            // --- 商の小数点位置 ---
+            const quotientDotCol = currentDividendDotCol;
+            let isQuotientDotShown = false;
+
+            // --- 計算フェーズ ---
+            const divisorVal = parseInt(divisorArr.join(''));
+            let currentVal = 0;
+            let hasStarted = false;
+            let currentRow = 2;
+            
+            let i = 0;
+            let loopCount = 0;
+            const MAX_LOOPS = 25;
+
+            while (loopCount < MAX_LOOPS) {
+                // 配列拡張が必要な場合
+                if (i >= dividendArr.length) {
+                    if (currentVal === 0) break;
+                    
+                    const currentCol = startColIdx + i;
+                    const currentDecPlaceIndex = currentCol - quotientDotCol;
+                    
+                    if (mode === 'int_remainder' && currentDecPlaceIndex > 0) break;
+                    if (mode === 'round_off' && currentDecPlaceIndex > roundDigit + 1) break;
+                    if (mode === 'until_zero' && currentDecPlaceIndex > 10) break;
+
+                    dividendArr.push('0');
+                    const extendedDigit = '0';
+                    steps.push({
+                        type: 'extend_dividend',
+                        val: extendedDigit,
+                        row: 1, 
+                        col: startColIdx + i,
+                        msg: `割り切れないので、<strong>0</strong> を補って計算を続けます。`,
+                        highlights: [{r:1, c: startColIdx + i, mode: 'yellow'}],
+                        input: true,
+                        correctVal: extendedDigit,
+                        gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+                    });
+
+                    steps.push({
+                        type: 'orosu',
+                        val: extendedDigit,
+                        row: currentRow - 1, 
+                        col: startColIdx + i,
+                        arrowStart: {r: 1, c: startColIdx + i}, 
+                        arrowEnd: {r: currentRow - 1, c: startColIdx + i}, 
+                        msg: `<strong>おろす</strong><br>書き足した <strong>0</strong> をおろします。<br>枠に入力してね。`,
+                        highlights: [{r: 1, c: startColIdx + i, mode: 'blue'}, {r: currentRow - 1, c: startColIdx + i, mode: 'yellow'}],
+                        input: true,
+                        correctVal: extendedDigit,
+                        gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+                    });
+                }
+
+                const nextDigit = parseInt(dividendArr[i]);
+                currentVal = currentVal * 10 + nextDigit;
+                const q = Math.floor(currentVal / divisorVal);
+                
+                const currentCol = startColIdx + i;
+                const isAfterDecimal = currentCol > quotientDotCol;
+                const isIntegerLastDigit = currentCol === quotientDotCol;
+
+                if (mode === 'int_remainder' && isAfterDecimal) break;
+
+                let shouldWrite = (q > 0) || hasStarted || isAfterDecimal;
+                
+                if (!hasStarted && q === 0 && isIntegerLastDigit && mode !== 'int_remainder') {
+                    shouldWrite = true;
+                }
+                if (hasStarted && q === 0) shouldWrite = true;
+
+                if (!shouldWrite && q === 0) {
+                    // スキップ
+                } else {
+                    hasStarted = true;
+                    const sub = q * divisorVal;
+                    const remains = currentVal - sub;
+
+                    // Tateru
+                    let highlightsTateru = [];
+                    for(let k=0; k<divisorArr.length; k++) highlightsTateru.push({r: 1, c: k, mode: 'red'});
+                    
+                    const valLen = currentVal.toString().length;
+                    const targetRow = currentRow===2 ? 1 : currentRow-1;
+                    for(let k=0; k<valLen; k++) {
+                        highlightsTateru.push({r: targetRow, c: currentCol - k, mode: 'blue'});
+                    }
+
+                    steps.push({
+                        type: 'tateru',
+                        val: q,
+                        row: 0,
+                        col: currentCol,
+                        msg: `<strong>たてる</strong><br><span class="text-blue-600 font-bold">${currentVal}</span> ÷ <span class="text-red-600 font-bold">${divisorVal}</span> ＝ ？<br>答えを入れてね。`,
+                        highlights: [...highlightsTateru, {r: 0, c: currentCol, mode: 'yellow'}],
+                        input: true,
+                        correctVal: q,
+                        gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+                    });
+
+                    // Kakeru
+                    let highlightsKakeru = [];
+                    for(let k=0; k<divisorArr.length; k++) highlightsKakeru.push({r: 1, c: k, mode: 'red'});
+                    highlightsKakeru.push({r: 0, c: currentCol, mode: 'blue'});
+                    const subStr = sub.toString();
+                    let inputTargetsKakeru = [];
+                    for(let k=0; k<subStr.length; k++) {
+                        const tc = currentCol - (subStr.length-1) + k;
+                        highlightsKakeru.push({r: currentRow, c: tc, mode: 'yellow'});
+                        
+                        if (divisorVal < 10 || q === 1) {
+                            inputTargetsKakeru.push({r: currentRow, c: tc, val: parseInt(subStr[k])});
+                        } else {
+                            inputTargetsKakeru.unshift({r: currentRow, c: tc, val: parseInt(subStr[k])});
+                        }
+                    }
+
+                    steps.push({
+                        type: 'kakeru',
+                        val: sub,
+                        row: currentRow,
+                        col: currentCol,
+                        msg: `<strong>かける</strong><br><span class="text-red-600 font-bold">${divisorVal}</span> × <span class="text-blue-600 font-bold">${q}</span> ＝ ？`,
+                        highlights: highlightsKakeru,
+                        input: true,
+                        multiInput: inputTargetsKakeru,
+                        gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+                    });
+
+                    // Hiku
+                    const remainsStr = remains.toString();
+                    let inputTargetsHiku = [];
+                    let highlightsHiku = [];
+                    
+                    let isIntermediateZero = false;
+                    if (remains === 0 && i < dividendArr.length - 1) {
+                        isIntermediateZero = true;
+                    }
+
+                    if (isIntermediateZero) {
+                         inputTargetsHiku.push({r: currentRow+1, c: currentCol, val: 0, hiddenAfter: true});
+                    } else {
+                        for(let k=0; k<remainsStr.length; k++) {
+                            const tc = currentCol-(remainsStr.length-1)+k;
+                            inputTargetsHiku.unshift({r: currentRow+1, c: tc, val: parseInt(remainsStr[k])});
+                            highlightsHiku.push({r: currentRow+1, c: tc, mode: 'yellow'});
+                        }
+                    }
+
+                    steps.push({
+                        type: 'hiku',
+                        val: remains,
+                        row: currentRow + 1,
+                        col: currentCol,
+                        msg: `<strong>ひく</strong><br><span class="text-blue-600 font-bold">${currentVal}</span> － <span class="text-red-600 font-bold">${sub}</span> ＝ ？`,
+                        highlights: highlightsHiku,
+                        input: true,
+                        multiInput: inputTargetsHiku,
+                        gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+                    });
+
+                    currentVal = remains;
+
+                    if (currentCol === quotientDotCol && mode !== 'int_remainder' && !isQuotientDotShown) {
+                        const hasNextDigit = i < dividendArr.length - 1;
+                        let isEnd = false;
+                        if (remains === 0 && !hasNextDigit) isEnd = true;
+                        
+                        if (!isEnd) {
+                            isQuotientDotShown = true;
+                            steps.push({
+                                type: 'set_quotient_decimal_mid',
+                                msg: `小数点を打って、計算を続けます。`,
+                                highlights: [{r:0, c: quotientDotCol, mode: 'yellow'}],
+                                gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: true }
+                            });
+                        }
+                    }
+
+                    if (i < dividendArr.length - 1) {
+                         const nextDownDigit = dividendArr[i+1];
+                         steps.push({
+                            type: 'orosu',
+                            val: nextDownDigit,
+                            row: currentRow + 1,
+                            col: currentCol + 1,
+                            arrowStart: {r: 1, c: currentCol + 1}, 
+                            arrowEnd: {r: currentRow + 1, c: currentCol + 1}, 
+                            msg: `<strong>おろす</strong><br>次の位の <strong>${nextDownDigit}</strong> をおろします。`,
+                            highlights: [{r: 1, c: currentCol + 1, mode: 'blue'}, {r: currentRow + 1, c: currentCol + 1, mode: 'yellow'}],
+                            input: true,
+                            correctVal: nextDownDigit,
+                            gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+                        });
+                    }
+
+                    currentRow += 2;
+                }
+                i++;
+                loopCount++;
+            }
+
+            let endMsg = "計算完了！";
+            if (mode === 'round_off') endMsg += "<br>最後に四捨五入して答えを出してね。";
+            if (currentVal !== 0 && mode === 'int_remainder') {
+                 if (globalShift > 0) {
+                     const trueRemainder = parseFloat(dividendInput) % parseFloat(divisorInput);
+                     const p = 1000000000;
+                     const roundedRem = Math.round(trueRemainder * p) / p;
+                     endMsg += `<br>あまりは <strong>${roundedRem}</strong> です。（小数点の位置に注意！）`;
+                 } else {
+                     endMsg += `<br>あまりは <strong>${currentVal}</strong> です。`;
+                 }
+            }
+            
+            steps.push({
+                type: 'end',
+                msg: endMsg,
+                highlights: [],
+                gridState: { dividendArr: [...dividendArr], divisorDotCol: currentDivisorDotCol, dividendDotCol: currentDividendDotCol, showQuotientDot: isQuotientDotShown }
+            });
+        }
+
+        function render() {
+            const container = document.getElementById('hissan-container');
+            const svg = document.getElementById('hissan-svg');
+            const wrapper = document.getElementById('hissan-wrapper');
+            
+            if (!steps || steps.length === 0 || !steps[currentStep]) return;
+
+            const step = steps[currentStep];
+            
+            let state = step.gridState;
+            if (!state) {
+                for(let i = currentStep - 1; i >= 0; i--) {
+                    if (steps[i].gridState) {
+                        state = steps[i].gridState;
+                        break;
+                    }
+                }
+            }
+            if (!state && steps.length > 0) {
+                state = steps[steps.length - 1].gridState;
+            }
+            if (!state) return;
+
+            const divisorArr = initialDivisorStr.replace('.','').split('');
+            const dividendArr = state.dividendArr;
+
+            let maxRow = 1;
+            steps.forEach(s => { if(s.row > maxRow) maxRow = s.row; });
+            const gridRowsCount = maxRow + 1; 
+            const gridColsCount = divisorArr.length + 1 + dividendArr.length;
+
+            container.style.gridTemplateColumns = `repeat(${divisorArr.length}, ${CELL_SIZE}px) ${SPACER_SIZE}px repeat(${dividendArr.length}, ${CELL_SIZE}px)`;
+            container.style.setProperty('--cols-count', gridColsCount);
+            
+            const totalWidth = (divisorArr.length * CELL_SIZE) + SPACER_SIZE + (dividendArr.length * CELL_SIZE);
+            const totalHeight = gridRowsCount * CELL_SIZE;
+            wrapper.style.width = `${totalWidth}px`;
+            wrapper.style.height = `${totalHeight}px`;
+
+            container.innerHTML = '';
+            svg.innerHTML = '';
+
+            let cellValues = {}; 
+            for(let k=0; k<divisorArr.length; k++) cellValues[`1-${k}`] = divisorArr[k];
+            for(let k=0; k<dividendArr.length; k++) cellValues[`1-${divisorArr.length+1+k}`] = dividendArr[k];
+
+            for(let s=0; s<currentStep; s++) {
+                const item = steps[s];
+                if (item.multiInput) {
+                    item.multiInput.forEach(inp => {
+                        if (!inp.hiddenAfter) cellValues[`${inp.r}-${inp.c}`] = inp.val;
+                    });
+                } else if (item.type === 'tateru' || item.type === 'orosu' || item.type === 'add_zero_for_shift' || item.type === 'extend_dividend') {
+                    cellValues[`${item.row}-${item.col}`] = item.val;
+                }
+            }
+
+            let showMovedDecimal = false;
+            for(let s=0; s<=currentStep; s++) if (steps[s].type === 'step_move_decimal') showMovedDecimal = true;
+
+            const startColIdx = divisorArr.length + 1;
+            const initialDivisorDotIndex = initialDivisorStr.indexOf('.');
+            const initialDividendDotIndex = initialDividendStr.indexOf('.');
+            const hasInitialDot = initialDividendStr.includes('.');
+            const isShifted = globalShift > 0;
+
+            for (let r = 0; r < gridRowsCount; r++) {
+                for (let c = 0; c < gridColsCount; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `cell-${r}-${c}`;
+                    if (c === gridColsCount - 1) cell.setAttribute('data-last-col', 'true');
+                    
+                    if (cellValues[`${r}-${c}`] !== undefined) {
+                        cell.innerText = cellValues[`${r}-${c}`];
+                    }
+                    if (r === 1 && c > divisorArr.length) cell.classList.add('bar-top');
+                    
+                    if (r === 1) {
+                        if (c < divisorArr.length && initialDivisorDotIndex !== -1) {
+                             const dotCol = initialDivisorDotIndex - 1; 
+                             if (dotCol === state.divisorDotCol) {
+                                 if(c === dotCol) cell.innerHTML += '<div class="dot">.</div>';
+                             } else {
+                                 if (c === dotCol) cell.innerHTML += '<div class="dot-old">.</div>';
+                                 if (c === state.divisorDotCol) cell.innerHTML += '<div class="dot-new">.</div>';
+                             }
+                        }
+                        
+                        if (c === 0 && isShifted && showMovedDecimal && divisorArr[0] === '0') {
+                            cell.classList.add('strike-zero');
+                        }
+
+                        if (c >= startColIdx) {
+                            let initDotCol = -1;
+                            if (initialDividendDotIndex !== -1) initDotCol = startColIdx + initialDividendDotIndex - 1;
+                            else initDotCol = startColIdx + initialDividendStr.length - 1;
+
+                            if (c === initDotCol) {
+                                if (!showMovedDecimal && hasInitialDot) {
+                                    cell.innerHTML += '<div class="dot">.</div>';
+                                } else if (showMovedDecimal && hasInitialDot) {
+                                    cell.innerHTML += '<div class="dot-old">.</div>';
+                                }
+                            }
+
+                            if (c === state.dividendDotCol) {
+                                 const needsDot = hasInitialDot || isShifted;
+                                 if (needsDot) {
+                                     const cls = (showMovedDecimal && c !== initDotCol) ? 'dot-new' : 'dot';
+                                     cell.innerHTML += `<div class="${cls}">.</div>`;
+                                 }
+                            }
+                        }
+                    }
+
+                    if (r === 0 && state.showQuotientDot && c === state.dividendDotCol) {
+                        cell.innerHTML += '<div class="dot-quotient">.</div>';
+                    }
+
+                    container.appendChild(cell);
+                }
+            }
+            
+            for(let s=0; s<currentStep; s++) {
+                 const item = steps[s];
+                 if(item.type === 'kakeru' && item.multiInput) {
+                     item.multiInput.forEach(inp => {
+                         const el = document.getElementById(`cell-${inp.r}-${inp.c}`);
+                         if(el) el.classList.add('bar-bottom');
+                     });
+                 }
+            }
+
+            if (step.input) {
+                const createInput = (r, c, val, idx) => {
+                    const targetCell = document.getElementById(`cell-${r}-${c}`);
+                    if (targetCell) {
+                        targetCell.innerHTML = ''; 
+                        const input = document.createElement('input');
+                        input.type = 'tel'; input.className = 'cell-input'; input.maxLength = 1;
+                        input.dataset.correct = val; input.dataset.idx = idx; 
+                        if (idx === 0) setTimeout(() => input.focus(), 50);
+                        input.oninput = (e) => handleInput(e, step, idx);
+                        input.onkeydown = (e) => handleKeyNav(e);
+                        targetCell.appendChild(input);
+                    }
+                };
+                if (step.multiInput) step.multiInput.forEach((inp, idx) => createInput(inp.r, inp.c, inp.val, idx));
+                else createInput(step.row, step.col, step.correctVal, 0);
+            }
+
+            const curveStartX = divisorArr.length * CELL_SIZE;
+            const curveCenterX = curveStartX + (SPACER_SIZE / 2);
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", `M ${curveCenterX - 2} ${CELL_SIZE + 4} Q ${curveCenterX + 8} ${CELL_SIZE * 1.5 + 3} ${curveCenterX - 2} ${CELL_SIZE * 2 + 2}`);
+            path.setAttribute("stroke", "#0f172a"); path.setAttribute("stroke-width", "2"); path.setAttribute("fill", "none"); path.setAttribute("stroke-linecap", "round");
+            svg.appendChild(path);
+
+            if (step.arrow) {
+                const drawArrow = (startCol, endCol) => {
+                    if(startCol === endCol) return;
+                    const spacerIdx = divisorArr.length;
+                    const getDotX = (col) => {
+                        const cx = calcX(col, spacerIdx);
+                        const hw = (col === spacerIdx) ? SPACER_SIZE/2 : CELL_SIZE/2;
+                        return cx + hw + 2; 
+                    };
+                    const startX = getDotX(startCol);
+                    const endX = getDotX(endCol);
+                    const startY = CELL_SIZE * 2 - 5; 
+                    const endY = CELL_SIZE * 2 - 5;
+                    const controlY = startY + 15;
+
+                    const ap = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    ap.setAttribute("d", `M ${startX} ${startY} Q ${(startX+endX)/2} ${controlY} ${endX} ${endY}`);
+                    ap.setAttribute("stroke", "#ef4444"); ap.setAttribute("stroke-width", "2"); ap.setAttribute("fill", "none"); ap.setAttribute("marker-end", "url(#arrowhead)");
+                    svg.appendChild(ap);
+                };
+                drawArrow(step.arrow.from1, step.arrow.to1);
+                drawArrow(step.arrow.from2, step.arrow.to2);
+                
+                const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+                defs.innerHTML = `<marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#ef4444" /></marker>`;
+                svg.appendChild(defs);
+            }
+
+            if (step.type === 'orosu') {
+                const al = document.createElementNS("http://www.w3.org/2000/svg", "line");
+                const sX = calcX(step.arrowStart.c, divisorArr.length);
+                const eX = calcX(step.arrowEnd.c, divisorArr.length);
+                al.setAttribute("x1", sX); al.setAttribute("y1", CELL_SIZE * 2 - 5);
+                al.setAttribute("x2", eX); al.setAttribute("y2", step.arrowEnd.r * CELL_SIZE + 5);
+                al.setAttribute("stroke", "#ef4444"); al.setAttribute("stroke-width", "2"); al.setAttribute("marker-end", "url(#arrowhead)");
+                const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+                defs.innerHTML = `<marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0, 10 3.5, 0 7" fill="#ef4444" /></marker>`;
+                svg.appendChild(defs); svg.appendChild(al);
+            }
+
+            if (step.highlights) {
+                const hMap = new Map(); step.highlights.forEach(h => hMap.set(`${h.r}-${h.c}`, h.mode));
+                step.highlights.forEach(h => {
+                    const target = document.getElementById(`cell-${h.r}-${h.c}`);
+                    if (target && !target.querySelector('input')) {
+                        target.classList.remove('highlight-blue', 'highlight-red', 'highlight-yellow', 'no-border-left', 'no-border-right');
+                        if (h.mode === 'blue') target.classList.add('highlight-blue');
+                        if (h.mode === 'red') target.classList.add('highlight-red');
+                        if (h.mode === 'yellow') target.classList.add('highlight-yellow');
+                        if (hMap.get(`${h.r}-${h.c - 1}`) === h.mode) target.classList.add('no-border-left');
+                        if (hMap.get(`${h.r}-${h.c + 1}`) === h.mode) target.classList.add('no-border-right');
+                    }
+                });
+            }
+
+            document.getElementById('instruction-card').innerHTML = `<div class="text-lg text-slate-700 leading-relaxed font-medium">${step.msg}</div>`;
+            document.getElementById('step-counter').innerText = currentStep + 1;
+            document.getElementById('step-total').innerText = steps.length;
+            
+            const nextBtn = document.getElementById('nextBtn');
+            const prevBtn = document.getElementById('prevBtn');
+            
+            prevBtn.disabled = currentStep === 0;
+            nextBtn.innerText = "次へ →";
+            nextBtn.disabled = currentStep === steps.length - 1;
+            
+            if (step.input) {
+                nextBtn.style.display = 'none';
+            } else {
+                nextBtn.style.display = 'flex';
+            }
+            
+            adjustScale();
+        }
+
+        function calcX(colIdx, spacerColIdx) {
+            if (colIdx < spacerColIdx) return colIdx * CELL_SIZE + CELL_SIZE/2;
+            else if (colIdx === spacerColIdx) return colIdx * CELL_SIZE + SPACER_SIZE/2;
+            else return (spacerColIdx * CELL_SIZE) + SPACER_SIZE + ((colIdx - spacerColIdx - 1) * CELL_SIZE) + CELL_SIZE/2;
+        }
+
+        function handleInput(e, step, idx) {
+            if (e.target.value.length === 1) {
+                const next = document.querySelector(`.cell-input[data-idx="${idx + 1}"]`);
+                if (next) {
+                    next.focus();
+                } else {
+                    checkAllInputs(step);
+                }
+            }
+        }
+
+        function checkAllInputs(step) {
+            const inputs = document.querySelectorAll('.cell-input');
+            let allCorrect = true, allFilled = true;
+            inputs.forEach(inp => {
+                if (inp.value === '') allFilled = false;
+                else if (inp.value != inp.dataset.correct) allCorrect = false;
+            });
+            const fb = document.getElementById('feedback-msg');
+            
+            if (allFilled && allCorrect) {
+                fb.classList.add('hidden');
+                inputs.forEach(inp => { inp.style.backgroundColor = '#dcfce7'; inp.disabled = true; });
+                setTimeout(() => moveStep(1), 500);
+            }
+        }
+        
+        function tryNextStep() {
+            moveStep(1);
+        }
+
+        function handleKeyNav(e) {
+            if (e.key === 'Backspace' && e.target.value === '') {
+                const idx = parseInt(e.target.dataset.idx);
+                if (idx > 0) { const prev = document.querySelector(`.cell-input[data-idx="${idx - 1}"]`); if(prev) prev.focus(); }
+            }
+        }
+        
+        function adjustScale() {
+            const wrapper = document.getElementById('hissan-wrapper');
+            const container = document.getElementById('left-panel');
+            if(!wrapper || !container) return;
+            wrapper.style.transform = 'none';
+            const padding = 60;
+            const scale = Math.min(1, (container.clientWidth - padding) / wrapper.offsetWidth, (container.clientHeight - padding) / wrapper.offsetHeight);
+            if (scale < 1) wrapper.style.transform = `scale(${scale})`;
+        }
+        window.addEventListener('resize', adjustScale);
+
+        function moveStep(dir) {
+            currentStep = Math.max(0, Math.min(steps.length - 1, currentStep + dir));
+            document.getElementById('feedback-msg').classList.add('hidden');
+            render();
+        }
+        function skipStep() { moveStep(1); }
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (document.activeElement.id === 'dividend' || document.activeElement.id === 'divisor')) {
+                initCalculation();
+            }
+        });
+    </script>
+</body>
+</html>
